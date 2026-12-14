@@ -94,7 +94,7 @@ a{color:var(--acc)}
 <div id="toast" role="status"></div>
 
 <script>
-const APP_VERSION = "1.12.1";   // この画面の版。変えたら kabu_watch/__init__.py の APP_VERSION と CHANGELOG.md も合わせる
+const APP_VERSION = "1.12.4";   // この画面の版。変えたら kabu_watch/__init__.py の APP_VERSION と CHANGELOG.md も合わせる
 const $ = s => document.querySelector(s);
 const API = "https://api.github.com";
 const store = {
@@ -419,18 +419,33 @@ function render(s, opt, runs, logText) {
     return halfMode && half ? `利確指値 ${yen(h.target)}（${half.toLocaleString()}株＝半分）` : `利確指値 ${yen(h.target)}（全株）`;
   };
 
+  // 長期保有（前から持っている株）：利確の段ごとに半分ずつ売る。逆指値なし（orders.holding_orders と同じ株数）
+  const longLines = h => {
+    const n = Math.floor(h.shares / 2 / 100) * 100 || h.shares;
+    const gain = (h.target - h.fill) * n, step = h.tp_step || 0;
+    const out = [
+      el("div", { class: "small" }, `次の利確：${yen(h.target)} で ${n.toLocaleString()}株（売れたら取得単価から `, pnlSpan(gain), "）"),
+      step ? el("div", { class: "small" }, `目標の段の幅：約${Math.round(step)}円（売れたら次は ${yen(Math.ceil(h.target + step))}）`) : null];
+    if (h.last) out.push(el("div", { class: "small" }, h.last >= h.target ? "終値が利確の目標に届いています（約定したら「売った」を記録）"
+      : `目標まで あと${Math.ceil(h.target - h.last).toLocaleString()}円（${pct(h.target, h.last)}）`
+        + (h.last < h.fill ? `・取得単価まで あと${Math.ceil(h.fill - h.last).toLocaleString()}円` : "")));
+    out.push(el("div", { class: "small dn" }, "長期保有（逆指値なし・利確のときだけお知らせ）"));
+    return out;
+  };
+
   // 保有
   const hold = Object.entries(s.holdings || {});
   app.append(section(`💼 保有（${hold.length}）`,
     hold.length ? hold.map(([c, h]) => el("div", { class: "row" },
       el("div", { class: "grow" },
         el("div", { class: "name" }, `${c} ${h.name || ""}`),
-        el("div", { class: "small" }, `買値 ${yen(h.fill)} × ${h.shares.toLocaleString()}株（${h.date}〜）`),
+        el("div", { class: "small" }, `${h.long ? "取得単価" : "買値"} ${yen(h.fill)} × ${h.shares.toLocaleString()}株（${h.date}〜${h.long ? "管理" : ""}）`),
         h.last ? el("div", {}, `終値 ${yen(h.last)}　`, pnlSpan((h.last - h.fill) * h.shares),
           el("span", { class: "small" }, `（${pct(h.last, h.fill)}）`)) : null,
         h.exit_next
           ? el("div", { class: "dn", style: "font-weight:600" }, `${orderDay ? md(orderDay) : "次の取引日"}の寄付で成行売り（${h.exit_next}）`)
-          : [el("div", { class: "small" }, tpText(h)), el("div", { class: "small dn" }, h.long ? "長期保有（逆指値なし・利確のときだけお知らせ）" : `逆指値 ${yen(h.stop)}（全株）`)]),
+          : h.long ? longLines(h)
+          : [el("div", { class: "small" }, tpText(h)), el("div", { class: "small dn" }, `逆指値 ${yen(h.stop)}（全株）`)]),
       el("button", { onclick: () => openTrade("sell", c, "値段・株数を空欄にすると、終値で全株売ったことになります") }, "売った")))
       : el("div", { class: "empty" }, "保有の記録はありません")));
 
