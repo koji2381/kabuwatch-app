@@ -94,7 +94,7 @@ a{color:var(--acc)}
 <div id="toast" role="status"></div>
 
 <script>
-const APP_VERSION = "1.12.4";   // この画面の版。変えたら kabu_watch/__init__.py の APP_VERSION と CHANGELOG.md も合わせる
+const APP_VERSION = "1.13.1";   // この画面の版。変えたら kabu_watch/__init__.py の APP_VERSION と CHANGELOG.md も合わせる
 const $ = s => document.querySelector(s);
 const API = "https://api.github.com";
 const store = {
@@ -402,7 +402,7 @@ function render(s, opt, runs, logText) {
     if (!(plan.blocks || []).length) for (const [c, x] of sug0) todo.push(["買", `${c} ${x.name || ""}：指値 ${yen(x.entry)} × ${x.qty.toLocaleString()}株（これより高くは買わない）`]);
     for (const x of s.cancel || []) todo.push(["取消", `${x.code} ${x.name || ""}：前回の買い指値 ${yen(x.entry)} が残っていれば取消`]);
     if (Array.isArray(s.orders)) { todo.length = 0; for (const o of s.orders) todo.push([o.tag, o.text, o.note]); }   // v1.10.0〜：SBI証券の注文種別に合わせた一覧
-    const color = { 買: "var(--acc)", IFDOCO: "var(--acc)", IFD: "var(--acc)", OCO: "var(--green)", 売: "var(--red)", 逆指値: "var(--red)", 利確: "var(--green)", 取消: "var(--sub)" };
+    const color = { 買: "var(--acc)", IFDOCO: "var(--acc)", IFD: "var(--acc)", OCO: "var(--green)", 売: "var(--red)", 逆指値: "var(--red)", 利確: "var(--green)", 取消: "var(--sub)", 確認: "var(--red)" };
     app.append(section(`📝 ${orderDay ? md(orderDay) + " の注文" : "注文"}（証券会社のアプリで）`,
       todo.length ? todo.map(([k, t, n]) => el("div", { class: "row", style: "padding:8px 0;align-items:flex-start" },
         el("span", { class: "chip", style: `margin:2px 0 0;min-width:64px;text-align:center;color:${color[k] || "var(--sub)"};border:1px solid ${color[k] || "var(--sub)"};background:transparent` }, k),
@@ -426,6 +426,7 @@ function render(s, opt, runs, logText) {
     const out = [
       el("div", { class: "small" }, `次の利確：${yen(h.target)} で ${n.toLocaleString()}株（売れたら取得単価から `, pnlSpan(gain), "）"),
       step ? el("div", { class: "small" }, `目標の段の幅：約${Math.round(step)}円（売れたら次は ${yen(Math.ceil(h.target + step))}）`) : null];
+    if (h.target_hit) out.push(el("div", { class: "dn", style: "font-weight:600" }, `${md(new Date(h.target_hit + "T00:00"))} に目標へ届いています。約定したか注文照会で確かめ、売れていたら「売った」を記録してください`));
     if (h.last) out.push(el("div", { class: "small" }, h.last >= h.target ? "終値が利確の目標に届いています（約定したら「売った」を記録）"
       : `目標まで あと${Math.ceil(h.target - h.last).toLocaleString()}円（${pct(h.target, h.last)}）`
         + (h.last < h.fill ? `・取得単価まで あと${Math.ceil(h.fill - h.last).toLocaleString()}円` : "")));
