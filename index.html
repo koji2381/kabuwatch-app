@@ -94,7 +94,7 @@ a{color:var(--acc)}
 <div id="toast" role="status"></div>
 
 <script>
-const APP_VERSION = "1.13.1";   // この画面の版。変えたら kabu_watch/__init__.py の APP_VERSION と CHANGELOG.md も合わせる
+const APP_VERSION = "1.14.4";   // この画面の版。変えたら kabu_watch/__init__.py の APP_VERSION と CHANGELOG.md も合わせる
 const $ = s => document.querySelector(s);
 const API = "https://api.github.com";
 const store = {
@@ -378,6 +378,7 @@ function render(s, opt, runs, logText) {
   const now = new Date(), today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const why = closedReason(today), plan = s.plan || {};
   const orderDay = s.last_bar ? nextTrading(day(s.last_bar)) : null;   // 買い候補・保有の注文を出す日
+  const expired = !!orderDay && orderDay < today;   // その日を過ぎても次の引け後レポートが無い＝買い候補は期限切れ
   const status = [];
   status.push(el("div", { class: "big" }, why ? `今日は休場日です（${why}）` : `${md(today)} 取引日`));
   if (why) status.push(el("div", { class: "small" }, `次の取引日は ${md(nextTrading(today))}`));
@@ -401,7 +402,12 @@ function render(s, opt, runs, logText) {
     }
     if (!(plan.blocks || []).length) for (const [c, x] of sug0) todo.push(["買", `${c} ${x.name || ""}：指値 ${yen(x.entry)} × ${x.qty.toLocaleString()}株（これより高くは買わない）`]);
     for (const x of s.cancel || []) todo.push(["取消", `${x.code} ${x.name || ""}：前回の買い指値 ${yen(x.entry)} が残っていれば取消`]);
-    if (Array.isArray(s.orders)) { todo.length = 0; for (const o of s.orders) todo.push([o.tag, o.text, o.note]); }   // v1.10.0〜：SBI証券の注文種別に合わせた一覧
+    if (Array.isArray(s.orders)) { todo.length = 0; for (const o of s.orders) todo.push([o.tag, o.text, o.note]); }
+    if (expired) {   // 期限切れの買い注文は出さず、前の注文の約定確認だけにする（orders.build の expired と同じ）
+      for (let i = todo.length - 1; i >= 0; i--) if (["買", "IFDOCO", "IFD"].includes(todo[i][0])) todo.splice(i, 1);
+      for (const [c, x] of sug0) todo.push(["確認", `${c} ${x.name || ""}：${md(orderDay)} の買い注文（指値 ${yen(x.entry)} × ${x.qty.toLocaleString()}株）を入れていたら、約定済みか注文照会で確かめる`,
+        "買えていたら「買った」を記録。買えていなければ入れ直さない（買いシグナルは出た翌日だけ有効）"]);
+    }   // v1.10.0〜：SBI証券の注文種別に合わせた一覧
     const color = { 買: "var(--acc)", IFDOCO: "var(--acc)", IFD: "var(--acc)", OCO: "var(--green)", 売: "var(--red)", 逆指値: "var(--red)", 利確: "var(--green)", 取消: "var(--sub)", 確認: "var(--red)" };
     app.append(section(`📝 ${orderDay ? md(orderDay) + " の注文" : "注文"}（証券会社のアプリで）`,
       todo.length ? todo.map(([k, t, n]) => el("div", { class: "row", style: "padding:8px 0;align-items:flex-start" },
@@ -454,6 +460,7 @@ function render(s, opt, runs, logText) {
   const sug = Object.entries(s.suggest || {});
   const blocks = plan.blocks || [];
   app.append(section(`🔔 買い候補（${sug.length}）${orderDay ? "　" + md(orderDay) + " の注文" : ""}`,
+    expired && sug.length ? el("div", { class: "info" }, `🔕 新規の買いは見送り：下は ${md(orderDay)} だけ有効だった候補です。その日の注文が買えていた場合だけ「買った」を記録してください`) : null,
     blocks.length ? el("div", { class: "info" }, `🔕 新規の買いは見送り：${blocks.join("・")}`) : null,
     sug.length ? sug.map(([c, x]) => el("div", { class: "row" },
       el("div", { class: "grow" },
